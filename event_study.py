@@ -25,6 +25,9 @@ EVENTS_CSV = BASE / "events.csv"
 
 BENCHMARK = {"US": "^GSPC", "Europe": "^STOXX"}
 FALLBACK = {"^STOXX": "^STOXX50E"}
+# Robustness (a): local index by listing venue (ticker suffix)
+LOCAL_INDEX = {".DE": "^GDAXI", ".AS": "^AEX", ".L": "^FTSE", ".HE": "^OMXH25", ".OL": "OBX.OL"}
+ALT_EST_WIN = (-120, -11)      # robustness (c)
 
 EST_WIN = (-250, -30)          # estimation window, trading days relative to day 0 (inclusive)
 W = 10                         # event window [-W, +W]
@@ -35,6 +38,8 @@ NOTES = []                     # messages about substitutions and skipped rows, 
 
 
 def note(msg):
+    if msg in NOTES:
+        return
     print("NOTE:", msg)
     NOTES.append(msg)
 
@@ -237,14 +242,54 @@ def provenance():
     return log
 
 
+def local_bench(e):
+    """Local index for European firms (DAX, AEX, FTSE 100, OMX Helsinki 25, OBX); US unchanged."""
+    if e["region"] == "Europe":
+        for suf, idx in LOCAL_INDEX.items():
+            if e["ticker"].endswith(suf):
+                return idx
+    return resolve_benchmark(e["region"])
+
+
+def robustness(events, events_all):
+    specs = {}
+
+    def add(key, label, desc, evs, **kw):
+        df, S, P = run(evs, **kw)
+        cols = ["company", "region", "benchmark", "date", "beta", "ar_day0"] + [f"CAR{w}" for w in WINDOWS]
+        specs[key] = dict(label=label, description=desc, summary=S.to_dict("records"), paths=P,
+                          events=df[cols].to_dict("records"))
+
+    add("local", "(a) European firms vs local index",
+        "DAX for German, AEX for Dutch, FTSE 100 for UK, OMX Helsinki 25 for Finnish and OBX for Norwegian "
+        "listings; US firms keep the S&P 500.", events, bench=local_bench)
+    clean = [e for e in events if not e.get("confound")]
+    add("no_confound", "(b) Without same-day confounded events",
+        "Drops events with other price-relevant news on day 0 (results, capital markets days, investor events, "
+        "the UniCredit offer, a CTO departure).", clean)
+    cleaner = [e for e in clean if not e.get("confound_window")]
+    add("no_confound_window", "(b') Also without results inside [-5,+10]",
+        "Additionally drops events whose quarterly results (8-K Item 2.02) or a podcast/memo fall inside the "
+        "event window.", cleaner)
+    add("est120", "(c) Estimation window [-120,-11]",
+        "Market model re-estimated on trading days -120 to -11 instead of -250 to -30.", events, est_win=ALT_EST_WIN)
+    add("all_dates", "Sensitivity: including unverified dates",
+        "Adds the events whose date could not be confirmed by a primary source (date_status 'To verify'); "
+        "AGENTS.md keeps them out of the main run.", events_all)
+    return specs
+
+
 def main():
     events = load_events(include_unverified="--include-unverified" in sys.argv)
+    events_all = load_events(include_unverified=True)
     if "--fetch" in sys.argv:
-        fetch(events)
+        fetch(events_all, extra=LOCAL_INDEX.values())
     df, S, P = run(events)
+    rob = robustness(events, events_all)
     json.dump(dict(events=df.to_dict("records"), summary=S.to_dict("records"), paths=P,
-                   tdays=list(range(-W, W + 1)), notes=NOTES, data=provenance(),
-                   method=dict(est_win=list(EST_WIN), event_win=[-W, W], windows=WINDOWS,
+                   tdays=list(range(-W, W + 1)), notes=NOTES, data=provenance(), robustness=rob,
+                   method=dict(est_win=list(EST_WIN), alt_est_win=list(ALT_EST_WIN), local_index=LOCAL_INDEX,
+                               event_win=[-W, W], windows=WINDOWS,
                                model="market model, OLS", returns="simple daily returns on adjusted close")),
               open(BASE / "results.json", "w"), indent=1, default=float)
     pd.set_option("display.width", 200)

@@ -70,6 +70,33 @@ def car(c, w):
 d0, d1, d55, d2 = row("[0]", "US minus Europe"), row("[-1,+1]", "US minus Europe"), row("[-5,+5]", "US minus Europe"), row("[-5,-1]", "US minus Europe")
 run_date = max(v.get("downloaded_utc", "") for v in R.get("data", {}).values()) if R.get("data") else ""
 
+RB = {k: pd.DataFrame(v["summary"]) for k, v in R.get("robustness", {}).items()}
+
+
+def rb(key, win, grp):
+    return row(win, grp, RB[key]) if key in RB else None
+
+
+ROBUST_PARA = ""
+if {"local", "no_confound", "no_confound_window", "est120", "all_dates"} <= set(RB):
+    ROBUST_PARA = f"""
+<p><b>Robustness.</b> None of the checks produces a significant announcement-window effect, in either region or in the
+difference. (a) Measured against local indices (DAX, AEX, FTSE 100, OMX Helsinki 25, OBX), the European CAR[-1,+1] is
+{pct(rb('local','[-1,+1]','Europe').mean,2)} (t = {rb('local','[-1,+1]','Europe').t_cs:.2f}) against
+{pct(row('[-1,+1]','Europe').mean,2)} with the STOXX Europe 600: the benchmark choice does not matter for these large,
+index-heavy stocks. (b) Dropping the events with other news on day 0 leaves {int(rb('no_confound','[-1,+1]','All').n)}
+events ({int(rb('no_confound','[-1,+1]','US').n)} US, {int(rb('no_confound','[-1,+1]','Europe').n)} European: Nordea and
+DNB). The US CAR[-1,+1] becomes {pct(rb('no_confound','[-1,+1]','US').mean,2)} (t = {rb('no_confound','[-1,+1]','US').t_cs:.2f})
+and, importantly, the significant [-5,+5] difference disappears ({pp(rb('no_confound','[-5,+5]','US minus Europe').mean,1)},
+p = {rb('no_confound','[-5,+5]','US minus Europe').p_cs:.2f}), which confirms that it came from the earnings-day events.
+Removing also the events with results inside the window leaves {int(rb('no_confound_window','[-1,+1]','All').n)} events,
+too few to test anything. A European sample of two cannot support a regional comparison, which is the strongest argument
+for enlarging the sample with clean announcements. (c) Re-estimating the market model on [-120,-11] changes the means
+by a few tenths of a percentage point (US CAR[-1,+1] {pct(rb('est120','[-1,+1]','US').mean,2)}, Europe
+{pct(rb('est120','[-1,+1]','Europe').mean,2)}). Adding back the six events whose dates are not confirmed also leaves the
+picture unchanged (US {pct(rb('all_dates','[-1,+1]','US').mean,2)}, Europe {pct(rb('all_dates','[-1,+1]','Europe').mean,2)},
+difference p = {rb('all_dates','[-1,+1]','US minus Europe').p_cs:.2f}).</p>"""
+
 INTERP = f"""
 <p><b>What the market seems to price.</b> On the announcement day the average abnormal return is close to zero in both
 regions: {pct(row('[0]','US').mean,2)} for the {n_us} US events ({tstat('[0]','US')}) and {pct(row('[0]','Europe').mean,2)}
@@ -122,6 +149,8 @@ states the cuts were agreed with the works council and will use retirement schem
 negotiation and consultation processes"; ABN AMRO expects half of the reduction through attrition; most cuts run to 2028
 or 2030. The European reactions are indeed small in absolute value, but with this sample that cannot be separated from the
 industry and volatility difference above, so it is at most suggestive.</p>
+
+{ROBUST_PARA}
 
 <p><b>Limits of the sample.</b> With {n_eu} European events a test at the 5% level with 80% power detects only a mean
 CAR[-1,+1] of about {pct(mde_eu,1,False)} in Europe; for the {n_us} US events the corresponding figure is about

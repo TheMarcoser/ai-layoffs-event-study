@@ -39,16 +39,27 @@ def note(msg):
 
 
 # --------------------------------------------------------------------------- sample
-def load_events(path=EVENTS_CSV):
-    """Read events.csv and keep rows with a full YYYY-MM-DD announcement date."""
+def load_events(path=EVENTS_CSV, include_unverified=False):
+    """Read events.csv. Keep rows whose announcement_date is a full YYYY-MM-DD date.
+
+    Day 0 is the `day0` column (the next trading day when the news broke after the
+    close); it defaults to announcement_date. Per AGENTS.md only rows with
+    date_status 'Confirmed' enter the main run; include_unverified=True keeps the rest.
+    """
     ev = pd.read_csv(path, dtype=str).fillna("")
     full = ev.announcement_date.str.fullmatch(r"\d{4}-\d{2}-\d{2}")
     for _, r in ev[~full].iterrows():
         note(f"skipped {r.company}: announcement_date '{r.announcement_date}' is not a full date")
     ev = ev[full].copy()
+    if "day0" not in ev:
+        ev["day0"] = ""
+    ev.loc[ev.day0 == "", "day0"] = ev.announcement_date
     unconfirmed = ev[ev.date_status != "Confirmed"]
     for _, r in unconfirmed.iterrows():
-        note(f"included {r.company} ({r.announcement_date}) although date_status is '{r.date_status}'")
+        verb = "included" if include_unverified else "excluded"
+        note(f"{verb} {r.company} ({r.announcement_date}): date_status is '{r.date_status}'")
+    if not include_unverified:
+        ev = ev[ev.date_status == "Confirmed"]
     return ev.to_dict("records")
 
 
@@ -89,7 +100,7 @@ def download(t, start):
 def fetch(events, extra=()):
     """Download daily prices with yfinance (always refreshed, so the latest data is used)."""
     PR.mkdir(exist_ok=True)
-    first = min(pd.Timestamp(e["announcement_date"]) for e in events)
+    first = min(pd.Timestamp(e["day0"]) for e in events)
     start = (first - pd.Timedelta(days=500)).strftime("%Y-%m-%d")   # room for [-250,-30]
     tickers = {e["ticker"] for e in events} | {BENCHMARK[e["region"]] for e in events} | set(extra)
     for t in sorted(tickers):
@@ -112,7 +123,7 @@ def one(e, bm, est_win=EST_WIN):
     r, m = load(e["ticker"]), load(bm)
     d = pd.concat([r, m], axis=1, join="inner").dropna()
     d.columns = ["r", "m"]
-    pos = d.index.searchsorted(pd.Timestamp(e["announcement_date"]))   # first trading day on/after date
+    pos = d.index.searchsorted(pd.Timestamp(e["day0"]))   # first common trading day on/after day 0
     if pos >= len(d):
         return None
     i = pos
@@ -131,8 +142,11 @@ def one(e, bm, est_win=EST_WIN):
     mm, sxx = est.m.mean(), ((est.m - est.m.mean()) ** 2).sum()
     ev["sd"] = s * np.sqrt(1 + 1 / T + (ev.m - mm) ** 2 / sxx)
     ev["sar"] = ev.ar / ev.sd
+    meta = {k: e.get(k, "") for k in ("announcement_date", "announcement_time", "hq", "sector", "jobs_cut",
+                                      "pct_workforce", "ai_wording", "confound", "confound_window",
+                                      "date_status", "source", "source_url", "verification_note")}
     out = dict(company=e["company"], region=e["region"], ticker=e["ticker"], benchmark=bm,
-               date=str(d.index[i].date()), alpha=float(a), beta=float(b), sigma=float(s), n_est=T,
+               date=str(d.index[i].date()), **meta, alpha=float(a), beta=float(b), sigma=float(s), n_est=T,
                raw_day0=float(ev.r.iloc[W]), mkt_day0=float(ev.m.iloc[W]), ar_day0=float(ev.ar.iloc[W]),
                ar=ev.ar.tolist(), car_path=ev.ar.cumsum().tolist())
     for k, (x, y) in WINDOWS.items():
@@ -197,7 +211,7 @@ def run(events, est_win=EST_WIN, bench=None):
             continue
         o = one(e, bm, est_win)
         if o is None:
-            note(f"insufficient data around {e['company']} {e['announcement_date']}; event dropped")
+            note(f"insufficient data around {e['company']} {e['day0']}; event dropped")
             continue
         res.append(o)
     df = pd.DataFrame(res)
@@ -205,7 +219,7 @@ def run(events, est_win=EST_WIN, bench=None):
 
 
 def main():
-    events = load_events()
+    events = load_events(include_unverified="--include-unverified" in sys.argv)
     if "--fetch" in sys.argv:
         fetch(events)
     df, S, P = run(events)

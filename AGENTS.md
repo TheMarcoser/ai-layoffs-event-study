@@ -17,7 +17,7 @@ Master's thesis research, M2 International Management, IAE Poitiers. Supervisor:
 ## Files
 - `events.csv`: the event sample. `date_status` is `Confirmed`, `To verify`, or `Plan date (check 8-K)`. Only confirmed exact dates should go into the final run.
 - `event_study.py`: the pipeline. `python event_study.py --fetch` downloads prices with yfinance into `prices/`, then writes `results.json`.
-- `prices/`, `results.json`, `*.html`: generated, git-ignored.
+- `prices/`, `results.json`, `*.html`: generated, git-ignored, except `report.html`, which is committed so the report can be read without running the pipeline.
 
 ## Rules
 - Verify every announcement date against a primary source: the company's press release, the SEC 8-K (EDGAR), or the exchange's regulatory announcement (EU MAR Art. 17). A news article's date doesn't count.

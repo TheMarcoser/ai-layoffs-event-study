@@ -22,7 +22,7 @@ python export_dashboard_data.py # writes dashboard_data/*.json for the interacti
 | `export_dashboard_data.py` | Flattens `results.json` and `events.csv` into the JSON files behind the interactive dashboard; each file carries the code that produced it |
 | `AGENTS.md` | Project context for AI coding agents (Claude Code, Antigravity) |
 
-Generated and git-ignored: `prices/` (with `download_log.json`), `results.json`, `report.html`, `dashboard_data/`.
+Generated and git-ignored: `prices/` (with `download_log.json`), `results.json`, `dashboard_data/`. `report.html` is generated but committed.
 
 ## Status
 27 events have a date confirmed by a primary source (SEC 8-K filing time, company release or exchange notice): 20 US, 7 Europe. Six are still `To verify` (ING, Allianz Partners, Salesforce twice, Goldman Sachs, Oracle); the reason is recorded in `verification_note` and they are left out of the main run.

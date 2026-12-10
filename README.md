@@ -9,6 +9,7 @@ Master's thesis research (M2 International Management, IAE Poitiers).
 pip install -r requirements.txt
 python event_study.py --fetch   # downloads prices, runs the event study and robustness checks, writes results.json
 python build_report.py          # writes report.html (self-contained, opens offline)
+python export_dashboard_data.py # writes dashboard_data/*.json for the interactive dashboard
 ```
 `python event_study.py --include-unverified` runs the main specification with the unconfirmed dates added back.
 
@@ -18,9 +19,10 @@ python build_report.py          # writes report.html (self-contained, opens offl
 | `events.csv` | Event sample: 33 candidate announcements (9 Europe, 24 US-listed) with announcement time, day 0, size of the cut, how AI was cited, confounding news, primary source and URL |
 | `event_study.py` | Market-model event study: abnormal returns, CARs, t and BMP tests, US-Europe Welch and Mann-Whitney tests, robustness checks |
 | `build_report.py`, `report_template.html` | Build `report.html` from `results.json` and `events.csv` |
+| `export_dashboard_data.py` | Flattens `results.json` and `events.csv` into the JSON files behind the interactive dashboard; each file carries the code that produced it |
 | `AGENTS.md` | Project context for AI coding agents (Claude Code, Antigravity) |
 
-Generated and git-ignored: `prices/` (with `download_log.json`), `results.json`, `report.html`.
+Generated and git-ignored: `prices/` (with `download_log.json`), `results.json`, `report.html`, `dashboard_data/`.
 
 ## Status
 27 events have a date confirmed by a primary source (SEC 8-K filing time, company release or exchange notice): 20 US, 7 Europe. Six are still `To verify` (ING, Allianz Partners, Salesforce twice, Goldman Sachs, Oracle); the reason is recorded in `verification_note` and they are left out of the main run.

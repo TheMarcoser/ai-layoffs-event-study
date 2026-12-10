@@ -3,3 +3,4 @@ results.json
 __pycache__/
 *.html
 !report_template.html
+dashboard_data/

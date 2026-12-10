@@ -28,7 +28,8 @@ FALLBACK = {"^STOXX": "^STOXX50E"}
 
 EST_WIN = (-250, -30)          # estimation window, trading days relative to day 0 (inclusive)
 W = 10                         # event window [-W, +W]
-WINDOWS = {"[0]": (0, 0), "[-1,+1]": (-1, 1), "[0,+5]": (0, 5), "[-5,+5]": (-5, 5), "[0,+10]": (0, 10)}
+WINDOWS = {"[0]": (0, 0), "[-1,+1]": (-1, 1), "[0,+5]": (0, 5), "[-5,+5]": (-5, 5), "[0,+10]": (0, 10),
+           "[-5,-1]": (-5, -1)}  # last one is a diagnostic: pre-announcement drift
 
 NOTES = []                     # messages about substitutions and skipped rows, saved to results.json
 
@@ -184,8 +185,10 @@ def summarise(df):
         us, eu = df[df.region == "US"][f"CAR{col}"], df[df.region == "Europe"][f"CAR{col}"]
         if len(us) > 1 and len(eu) > 1:
             t, p = stats.ttest_ind(us, eu, equal_var=False)
+            mw = stats.mannwhitneyu(us, eu, alternative="two-sided").pvalue
             summ.append(dict(window=col, group="US minus Europe", n=len(us) + len(eu),
-                             mean=us.mean() - eu.mean(), median=us.median() - eu.median(), t_cs=t, p_cs=p))
+                             mean=us.mean() - eu.mean(), median=us.median() - eu.median(), t_cs=t, p_cs=p,
+                             p_mw=mw))
     return pd.DataFrame(summ)
 
 

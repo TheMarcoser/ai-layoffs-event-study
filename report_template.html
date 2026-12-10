@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI-attributed layoffs and stock returns: US vs Europe</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
+  --us: #257de0; --eu: #f47230; --band-op: 0.14; --link: #1b64be;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+    --us: #338ced; --eu: #e76624; --band-op: 0.22; --link: #84b9f3;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--page); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; min-height: 100vh; }
+main { max-width: 1120px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 6px; }
+h2 { font-size: 19px; margin: 40px 0 6px; }
+h3 { font-size: 15px; margin: 22px 0 6px; }
+p { max-width: 78ch; }
+.sub { color: var(--ink-2); margin: 0 0 4px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 16px 18px; margin: 12px 0; }
+.caption { color: var(--ink-2); font-size: 13px; margin: 6px 0 0; max-width: 90ch; }
+nav { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 14px 0 4px; font-size: 14px; }
+a { color: var(--link); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 18px; }
+.tile { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 12px 14px; }
+.tile .k { color: var(--ink-2); font-size: 13px; }
+.tile .v { font-size: 26px; font-weight: 600; margin-top: 2px; }
+.tile .d { color: var(--ink-2); font-size: 12.5px; }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
+.sw { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin-right: 6px; }
+.us-bg { background: var(--us); } .eu-bg { background: var(--eu); }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--ink-2); font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; }
+svg .ink { fill: var(--ink); }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.axis { stroke: var(--axis); stroke-width: 1; }
+.line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.us { stroke: var(--us); } .eu { stroke: var(--eu); }
+.bandus { fill: var(--us); opacity: var(--band-op); } .bandeu { fill: var(--eu); opacity: var(--band-op); }
+.fus { fill: var(--us); } .feu { fill: var(--eu); }
+.multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; }
+.mini { background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 8px 8px 4px; }
+.mini .t { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .m { font-size: 11.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tbl-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+th { text-align: left; color: var(--ink-2); font-weight: 500; border-bottom: 1px solid var(--axis); padding: 6px 8px; white-space: nowrap; }
+td { border-bottom: 1px solid var(--grid); padding: 6px 8px; vertical-align: top; }
+td.n, th.n { text-align: right; white-space: nowrap; }
+tr.grp td { border-top: 1px solid var(--axis); }
+.p { color: var(--ink-2); font-size: 11.5px; }
+.tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 9px; border: 1px solid var(--ring); color: var(--ink-2); white-space: nowrap; }
+.small { font-size: 12.5px; color: var(--ink-2); }
+.nw { white-space: nowrap; }
+.wrap { white-space: normal; min-width: 220px; }
+code { font-size: 12.5px; }
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface); color: var(--ink); border: 1px solid var(--ring);
+  box-shadow: 0 4px 16px rgba(0,0,0,.12); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; line-height: 1.45; max-width: 300px; display: none; font-variant-numeric: tabular-nums; }
+#tip b { font-weight: 600; }
+.formula { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background: var(--page); border-radius: 6px; padding: 8px 10px; overflow-x: auto; }
+</style>
+</head>
+<body class="viz-root">
+<main>
+  <h1>Market reaction to layoffs attributed to AI: US vs Europe</h1>
+  <p class="sub">Event study (market model, MacKinlay 1997). __N_US__ US-listed and __N_EU__ European announcements with a confirmed primary-source date, September 2025 to October 2026.</p>
+  <p class="sub small">Prices: Yahoo Finance via yfinance, adjusted close, downloaded __RUN_DATE__ UTC. Every event's date source is linked in <a href="#sources">Sources</a>.</p>
+  <nav>
+    <a href="#paths">Average CAR</a><a href="#events">Each event</a><a href="#results">Results by window</a>
+    <a href="#diff">US minus Europe</a><a href="#day0">Day-0 returns</a><a href="#interp">Interpretation</a>
+    <a href="#robust">Robustness</a><a href="#sources">Sources &amp; data</a><a href="#method">Method</a>
+  </nav>
+  <div class="tiles" id="tiles"></div>
+
+  <h2 id="paths">Average cumulative abnormal return, day -10 to +10</h2>
+  <div class="card">
+    <div class="legend"><span><span class="sw us-bg"></span>US-listed (vs S&amp;P 500)</span><span><span class="sw eu-bg"></span>Europe (vs STOXX Europe 600)</span><span>Shaded: 95% confidence band (cross-sectional)</span></div>
+    <div id="fig-paths"></div>
+    <p class="caption">Mean CAR across events, cumulated from day -10. Day 0 is the first trading day on which the announcement could be traded (next day when it came after the close). Bands: mean &plusmn; t<sub>0.975, n-1</sub> &times; s.d./&radic;n at each day. Hover for values.</p>
+  </div>
+
+  <h2 id="events">Each event's CAR path</h2>
+  <div class="card">
+    <div class="legend"><span><span class="sw us-bg"></span>US</span><span><span class="sw eu-bg"></span>Europe</span><span>Same y-scale in every panel; vertical line = day 0</span></div>
+    <div class="multiples" id="fig-multiples"></div>
+    <p class="caption">The tag under each name shows other news on day 0. Hover a panel for daily values.</p>
+  </div>
+
+  <h2 id="results">Results by window</h2>
+  <div class="card tbl-wrap"><div id="tbl-results"></div>
+    <p class="caption">t: cross-sectional t-test on CARs. BMP: Boehmer, Musumeci &amp; Poulsen (1991) standardized cross-sectional test. Two-sided p-values in grey. * p &lt; 0.10, ** p &lt; 0.05, *** p &lt; 0.01. [-5,-1] is a diagnostic for pre-announcement drift, not an announcement window.</p></div>
+
+  <h2 id="diff">US minus Europe</h2>
+  <div class="card tbl-wrap"><div id="tbl-diff"></div>
+    <p class="caption">Difference in mean CAR, Welch two-sample t-test (unequal variances) and the Mann-Whitney U test (distribution-free).</p></div>
+
+  <h2 id="day0">Each event: beta, and raw vs abnormal return on day 0</h2>
+  <div class="card">
+    <div class="legend"><span><span class="dot" style="border:2px solid var(--ink-2)"></span>raw return</span><span><span class="dot" style="background:var(--ink-2)"></span>abnormal return</span><span><span class="sw us-bg"></span>US</span><span><span class="sw eu-bg"></span>Europe</span></div>
+    <div id="fig-day0"></div>
+    <p class="caption">Abnormal return = raw return &minus; (&alpha; + &beta; &times; market return). The gap between the two dots is the part explained by the market that day. Sorted by abnormal return.</p>
+  </div>
+  <div class="card tbl-wrap"><div id="tbl-events"></div></div>
+
+  <h2 id="interp">Interpretation</h2>
+  <div class="card"><!--__INTERP__--></div>
+
+  <h2 id="robust">Robustness</h2>
+  <div id="robust-body"><div class="card"><p class="small">No robustness runs in results.json yet.</p></div></div>
+
+  <h2 id="sources">Sources and data</h2>
+  <h3>Event dates: primary source for each event</h3>
+  <div class="card tbl-wrap"><div id="tbl-sources"></div>
+    <p class="caption">US dates: SEC EDGAR filing acceptance time (converted to New York time) or the company's own post. European dates: company press release or exchange notice. When the news came after the close, day 0 is the next trading day.</p></div>
+  <h3>Events left out (date not confirmed by a primary source)</h3>
+  <div class="card tbl-wrap"><div id="tbl-excluded"></div></div>
+  <h3>Price data</h3>
+  <div class="card tbl-wrap"><div id="tbl-data"></div></div>
+
+  <h2 id="method">Method</h2>
+  <div class="card">
+    <p>For each event, a market model is estimated by OLS on daily simple returns (adjusted close) over trading days <span id="m-est"></span> relative to day 0:</p>
+    <div class="formula">R<sub>it</sub> = &alpha;<sub>i</sub> + &beta;<sub>i</sub> R<sub>mt</sub> + &epsilon;<sub>it</sub> &nbsp;&nbsp;&rArr;&nbsp;&nbsp; AR<sub>it</sub> = R<sub>it</sub> &minus; (&alpha;&#770;<sub>i</sub> + &beta;&#770;<sub>i</sub> R<sub>mt</sub>), &nbsp; t = -10 &hellip; +10</div>
+    <p>CAR<sub>i</sub>(t<sub>1</sub>,t<sub>2</sub>) = &Sigma; AR<sub>it</sub>. The market index is the S&amp;P 500 (<code>^GSPC</code>) for US-listed firms and the STOXX Europe 600 (<code>^STOXX</code>) for European firms. Returns are aligned on days when both the stock and its index trade.</p>
+    <p><b>Cross-sectional t</b>: mean CAR / (s.d. of CARs / &radic;N), N &minus; 1 degrees of freedom.<br>
+       <b>BMP</b>: each AR is standardized by its forecast-error standard deviation, s<sub>i</sub>&radic;(1 + 1/T + (R<sub>mt</sub> &minus; R&#772;<sub>m</sub>)<sup>2</sup> / &Sigma;(R<sub>m&tau;</sub> &minus; R&#772;<sub>m</sub>)<sup>2</sup>); SCAR<sub>i</sub> = &Sigma; SAR<sub>it</sub> / &radic;L; the statistic is mean SCAR / (s.d. of SCAR / &radic;N).<br>
+       <b>US minus Europe</b>: Welch t-test and Mann-Whitney U on CARs.</p>
+    <p class="small">Code: <code>event_study.py</code> (estimation and tests) and <code>build_report.py</code> (this page). Sample: <code>events.csv</code>. Pipeline notes: <span id="m-notes"></span></p>
+  </div>
+</main>
+<div id="tip"></div>
+
+<script>
+const D = /*__DATA__*/null;
+const NS = "http://www.w3.org/2000/svg";
+const $ = id => document.getElementById(id);
+const pct = (x, d = 2, sign = true) => x == null || !isFinite(x) ? "–" : (sign && x > 0 ? "+" : "") + (x * 100).toFixed(d) + "%";
+const num = (x, d = 2) => x == null || !isFinite(x) ? "–" : x.toFixed(d);
+const stars = p => p == null || !isFinite(p) ? "" : p < .01 ? "***" : p < .05 ? "**" : p < .10 ? "*" : "";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const cls = r => r === "US" ? "us" : "eu";
+function el(tag, attrs = {}, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function svg(w, h, parent) { const s = el("svg", { viewBox: `0 0 ${w} ${h}`, role: "img" }); parent.appendChild(s); return s; }
+const tip = $("tip");
+function showTip(ev, html) { tip.innerHTML = html; tip.style.display = "block"; const pad = 14, r = tip.getBoundingClientRect();
+  let x = ev.clientX + pad, y = ev.clientY + pad; if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - pad; if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - pad;
+  tip.style.left = x + "px"; tip.style.top = y + "px"; }
+function hideTip() { tip.style.display = "none"; }
+function lin(d0, d1, r0, r1) { const f = v => r0 + (v - d0) / (d1 - d0) * (r1 - r0); f.inv = p => d0 + (p - r0) / (r1 - r0) * (d1 - d0); return f; }
+function niceTicks(lo, hi, n = 5) { const span = hi - lo, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => span / s <= n) || mag * 10; const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-12; v += step) out.push(+v.toFixed(10)); return out; }
+const S = (win, grp, summ = D.summary) => summ.find(r => r.window === win && r.group === grp);
+
+// ------------------------------------------------------------ tiles
+(function tiles() {
+  const n = g => D.events.filter(e => e.region === g).length, u = S("[-1,+1]", "US"), e = S("[-1,+1]", "Europe"), d = S("[-1,+1]", "US minus Europe");
+  const t = [["Events", `${n("US")} US · ${n("Europe")} Europe`, "confirmed dates only"],
+             ["US mean CAR [-1,+1]", pct(u.mean), `t = ${num(u.t_cs)}, p = ${num(u.p_cs)}`],
+             ["Europe mean CAR [-1,+1]", pct(e.mean), `t = ${num(e.t_cs)}, p = ${num(e.p_cs)}`],
+             ["US minus Europe [-1,+1]", pct(d.mean), `Welch p = ${num(d.p_cs)}`]];
+  $("tiles").innerHTML = t.map(([k, v, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${s}</div></div>`).join("");
+})();
+
+// ------------------------------------------------------------ figure 1: average paths
+function drawPaths(host, paths, tdays, opts = {}) {
+  const W = 760, H = opts.h || 330, m = { l: 52, r: 104, t: 12, b: 34 };
+  const groups = ["US", "Europe"].filter(g => paths[g]);
+  const all = groups.flatMap(g => [...paths[g].lo, ...paths[g].hi]);
+  let lo = Math.min(0, ...all), hi = Math.max(0, ...all); const padY = (hi - lo) * 0.08; lo -= padY; hi += padY;
+  const x = lin(tdays[0], tdays[tdays.length - 1], m.l, W - m.r), y = lin(lo, hi, H - m.b, m.t);
+  const s = svg(W, H, host);
+  niceTicks(lo, hi, 6).forEach(v => { el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: v === 0 ? "axis" : "grid" }, s); el("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end" }, s).textContent = pct(v, 0); });
+  tdays.filter(t => t % 2 === 0).forEach(t => { el("text", { x: x(t), y: H - m.b + 18, "text-anchor": "middle" }, s).textContent = t > 0 ? "+" + t : t; });
+  el("text", { x: (m.l + W - m.r) / 2, y: H - 2, "text-anchor": "middle" }, s).textContent = "trading day relative to announcement";
+  el("line", { x1: x(0), x2: x(0), y1: m.t, y2: H - m.b, class: "axis" }, s);
+  el("text", { x: x(0) + 4, y: m.t + 10 }, s).textContent = "day 0";
+  groups.forEach(g => { const p = paths[g];
+    const up = tdays.map((t, i) => `${x(t)},${y(p.hi[i])}`), dn = tdays.map((t, i) => `${x(t)},${y(p.lo[i])}`).reverse();
+    el("polygon", { points: up.concat(dn).join(" "), class: "band" + cls(g) }, s); });
+  const labels = [];
+  groups.forEach(g => { const p = paths[g];
+    el("path", { d: "M" + tdays.map((t, i) => `${x(t)},${y(p.mean[i])}`).join("L"), class: "line " + cls(g) }, s);
+    labels.push({ g, y: y(p.mean[p.mean.length - 1]), v: p.mean[p.mean.length - 1], n: p.n }); });
+  labels.sort((a, b) => a.y - b.y); for (let i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 28) labels[i].y = labels[i - 1].y + 28;
+  labels.forEach(l => { el("line", { x1: W - m.r + 6, x2: W - m.r + 18, y1: l.y, y2: l.y, class: "line " + cls(l.g) }, s);
+    const t = el("text", { x: W - m.r + 22, y: l.y - 2, class: "ink" }, s); t.textContent = `${l.g} (n=${l.n})`;
+    el("text", { x: W - m.r + 22, y: l.y + 12 }, s).textContent = pct(l.v); });
+  const cross = el("line", { y1: m.t, y2: H - m.b, class: "axis", visibility: "hidden" }, s);
+  const dots = groups.map(g => el("circle", { r: 4.5, class: "f" + cls(g), stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" }, s));
+  const hit = el("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent" }, s);
+  hit.addEventListener("mousemove", ev => { const r = s.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
+    const t = Math.max(tdays[0], Math.min(tdays[tdays.length - 1], Math.round(x.inv(px)))), i = tdays.indexOf(t);
+    cross.setAttribute("x1", x(t)); cross.setAttribute("x2", x(t)); cross.setAttribute("visibility", "visible");
+    let h = `<b>Day ${t > 0 ? "+" + t : t}</b>`;
+    groups.forEach((g, k) => { const p = paths[g]; dots[k].setAttribute("cx", x(t)); dots[k].setAttribute("cy", y(p.mean[i])); dots[k].setAttribute("visibility", "visible");
+      h += `<br><span class="dot ${cls(g)}-bg"></span>${g}: <b>${pct(p.mean[i])}</b> <span class="p">[${pct(p.lo[i])}, ${pct(p.hi[i])}]</span>`; });
+    showTip(ev, h); });
+  hit.addEventListener("mouseleave", () => { hideTip(); cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); });
+}
+drawPaths($("fig-paths"), D.paths, D.tdays);
+
+// ------------------------------------------------------------ figure 2: small multiples
+(function multiples() {
+  const evs = [...D.events].sort((a, b) => (a.region === b.region ? a.date.localeCompare(b.date) : a.region === "Europe" ? -1 : 1));
+  const allv = evs.flatMap(e => e.car_path), ext = Math.max(...allv.map(Math.abs)) * 1.05, lo = -ext, hi = ext;
+  evs.forEach(e => {
+    const box = document.createElement("div"); box.className = "mini";
+    box.innerHTML = `<div class="t">${esc(e.company)}</div><div class="m">${e.date} · CAR[-1,+1] ${pct(e["CAR[-1,+1]"], 1)}</div>` +
+      `<div class="m">${e.confound ? `<span class="tag" title="${esc(e.confound)}">${esc(e.confound)}</span>` : "&nbsp;"}</div>`;
+    $("fig-multiples").appendChild(box);
+    const W = 200, H = 96, m = { l: 30, r: 4, t: 6, b: 14 };
+    const x = lin(-10, 10, m.l, W - m.r), y = lin(lo, hi, H - m.b, m.t), s = svg(W, H, box);
+    [lo * 0.75, 0, hi * 0.75].forEach(v => { const vv = Math.round(v * 20) / 20; el("line", { x1: m.l, x2: W - m.r, y1: y(vv), y2: y(vv), class: vv === 0 ? "axis" : "grid" }, s);
+      const t = el("text", { x: m.l - 4, y: y(vv) + 3, "text-anchor": "end", style: "font-size:9px" }, s); t.textContent = pct(vv, 0); });
+    el("line", { x1: x(0), x2: x(0), y1: m.t, y2: H - m.b, class: "axis" }, s);
+    [-10, 0, 10].forEach(t => { const tx = el("text", { x: x(t), y: H - 2, "text-anchor": "middle", style: "font-size:9px" }, s); tx.textContent = t > 0 ? "+" + t : t; });
+    el("path", { d: "M" + e.car_path.map((v, i) => `${x(i - 10)},${y(v)}`).join("L"), class: "line " + cls(e.region), "stroke-width": 1.75 }, s);
+    const dot = el("circle", { r: 3.5, class: "f" + cls(e.region), stroke: "var(--surface)", "stroke-width": 1.5, visibility: "hidden" }, s);
+    const hit = el("rect", { x: m.l, y: 0, width: W - m.l - m.r, height: H, fill: "transparent" }, s);
+    hit.addEventListener("mousemove", ev => { const r = s.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
+      const t = Math.max(-10, Math.min(10, Math.round(x.inv(px)))), v = e.car_path[t + 10];
+      dot.setAttribute("cx", x(t)); dot.setAttribute("cy", y(v)); dot.setAttribute("visibility", "visible");
+      showTip(ev, `<b>${esc(e.company)}</b> · day ${t > 0 ? "+" + t : t}<br>CAR from day -10: <b>${pct(v)}</b><br>AR that day: ${pct(t === -10 ? v : v - e.car_path[t + 9])}`); });
+    hit.addEventListener("mouseleave", () => { hideTip(); dot.setAttribute("visibility", "hidden"); });
+  });
+})();
+
+// ------------------------------------------------------------ tables
+function resultsTable(summary, windows, extra = []) {
+  let h = `<table><thead><tr><th>Window</th><th>Group</th><th class="n">N</th><th class="n">Mean CAR</th><th class="n">Median</th><th class="n">% positive</th><th class="n">t (cross-section)</th><th class="n">BMP</th></tr></thead><tbody>`;
+  windows.concat(extra).forEach(w => ["All", "US", "Europe"].forEach((g, k) => { const r = summary.find(x => x.window === w && x.group === g); if (!r) return;
+    h += `<tr class="${k === 0 ? "grp" : ""}"><td>${k === 0 ? w + (extra.includes(w) ? ' <span class="tag">diagnostic</span>' : "") : ""}</td><td>${g}</td><td class="n">${r.n}</td>` +
+      `<td class="n">${pct(r.mean)}${stars(r.p_cs)}</td><td class="n">${pct(r.median)}</td><td class="n">${pct(r.pos, 0, false)}</td>` +
+      `<td class="n">${num(r.t_cs)}${stars(r.p_cs)} <span class="p">p ${num(r.p_cs)}</span></td><td class="n">${num(r.t_bmp)}${stars(r.p_bmp)} <span class="p">p ${num(r.p_bmp)}</span></td></tr>`; }));
+  return h + "</tbody></table>";
+}
+function diffTable(summary, windows, extra = []) {
+  let h = `<table><thead><tr><th>Window</th><th class="n">N (US + Europe)</th><th class="n">Mean diff.</th><th class="n">Median diff.</th><th class="n">Welch t</th><th class="n">Mann-Whitney p</th></tr></thead><tbody>`;
+  windows.concat(extra).forEach(w => { const r = summary.find(x => x.window === w && x.group === "US minus Europe"); if (!r) return;
+    h += `<tr><td>${w}${extra.includes(w) ? ' <span class="tag">diagnostic</span>' : ""}</td><td class="n">${r.n}</td><td class="n">${pct(r.mean)}${stars(r.p_cs)}</td><td class="n">${pct(r.median)}</td>` +
+      `<td class="n">${num(r.t_cs)}${stars(r.p_cs)} <span class="p">p ${num(r.p_cs, 3)}</span></td><td class="n">${num(r.p_mw, 3)}${stars(r.p_mw)}</td></tr>`; });
+  return h + "</tbody></table>";
+}
+$("tbl-results").innerHTML = resultsTable(D.summary, D.windows, [D.diag]);
+$("tbl-diff").innerHTML = diffTable(D.summary, D.windows, [D.diag]);
+
+// ------------------------------------------------------------ figure 3: day-0 raw vs abnormal
+(function day0() {
+  const evs = [...D.events].sort((a, b) => b.ar_day0 - a.ar_day0);
+  const W = 760, row = 21, m = { l: 150, r: 20, t: 22, b: 30 }, H = m.t + m.b + row * evs.length;
+  const vals = evs.flatMap(e => [e.raw_day0, e.ar_day0]); const ext = Math.max(...vals.map(Math.abs)) * 1.08;
+  const x = lin(-ext, ext, m.l, W - m.r), s = svg(W, H, $("fig-day0"));
+  niceTicks(-ext, ext, 8).forEach(v => { el("line", { x1: x(v), x2: x(v), y1: m.t - 6, y2: H - m.b, class: v === 0 ? "axis" : "grid" }, s);
+    el("text", { x: x(v), y: H - m.b + 16, "text-anchor": "middle" }, s).textContent = pct(v, 0); });
+  el("text", { x: (m.l + W - m.r) / 2, y: H - 2, "text-anchor": "middle" }, s).textContent = "return on day 0";
+  evs.forEach((e, i) => { const yy = m.t + i * row + row / 2;
+    const lab = el("text", { x: m.l - 10, y: yy + 4, "text-anchor": "end", class: "ink" }, s); lab.textContent = e.company + (e.confound ? " †" : "");
+    el("line", { x1: x(e.raw_day0), x2: x(e.ar_day0), y1: yy, y2: yy, class: cls(e.region), "stroke-width": 2, opacity: .45 }, s);
+    el("circle", { cx: x(e.raw_day0), cy: yy, r: 4.5, fill: "var(--surface)", class: cls(e.region), "stroke-width": 2 }, s);
+    el("circle", { cx: x(e.ar_day0), cy: yy, r: 4.5, class: "f" + cls(e.region), stroke: "var(--surface)", "stroke-width": 1.5 }, s);
+    const hit = el("rect", { x: 0, y: yy - row / 2, width: W, height: row, fill: "transparent" }, s);
+    hit.addEventListener("mousemove", ev => showTip(ev, `<b>${esc(e.company)}</b> (${e.ticker}) · ${e.date}<br>Raw return: <b>${pct(e.raw_day0)}</b><br>Market (${e.benchmark}): ${pct(e.mkt_day0)}<br>&beta; = ${num(e.beta)}, &alpha; = ${pct(e.alpha, 3)}/day<br>Abnormal return: <b>${pct(e.ar_day0)}</b>${e.confound ? "<br>Same day: " + esc(e.confound) : ""}`));
+    hit.addEventListener("mouseleave", hideTip); });
+  el("text", { x: m.l - 10, y: 12, "text-anchor": "end" }, s).textContent = "† other news on day 0";
+})();
+$("tbl-events").innerHTML = `<table><thead><tr><th>Company</th><th>Region</th><th>Day 0</th><th>Index</th><th class="n">&beta;</th><th class="n">&sigma; (resid.)</th><th class="n">Raw R<sub>0</sub></th><th class="n">Market R<sub>0</sub></th><th class="n">AR<sub>0</sub></th><th class="n">CAR[-1,+1]</th><th class="n">CAR[0,+10]</th><th>Same-day news</th></tr></thead><tbody>` +
+  [...D.events].sort((a, b) => a.region.localeCompare(b.region) || a.date.localeCompare(b.date)).map(e => `<tr><td>${esc(e.company)}</td><td>${e.region}</td><td class="nw">${e.date}</td><td><code>${e.benchmark}</code></td><td class="n">${num(e.beta)}</td><td class="n">${pct(e.sigma, 2, false)}</td><td class="n">${pct(e.raw_day0)}</td><td class="n">${pct(e.mkt_day0)}</td><td class="n">${pct(e.ar_day0)}</td><td class="n">${pct(e["CAR[-1,+1]"])}</td><td class="n">${pct(e["CAR[0,+10]"])}</td><td class="small">${esc(e.confound)}</td></tr>`).join("") + "</tbody></table>";
+
+// ------------------------------------------------------------ robustness
+(function robust() {
+  const rb = D.robustness || {}; const keys = Object.keys(rb); if (!keys.length) return;
+  const host = $("robust-body"); host.innerHTML = "";
+  // specification chart: mean CAR[-1,+1] with 95% CI per specification
+  const specs = [{ key: "main", label: "Main specification", summary: D.summary }].concat(keys.map(k => ({ key: k, ...rb[k] })));
+  const card = document.createElement("div"); card.className = "card"; host.appendChild(card);
+  card.innerHTML = `<h3 style="margin-top:0">Mean CAR[-1,+1] with 95% confidence interval, by specification</h3><div class="legend"><span><span class="dot us-bg"></span>US</span><span><span class="dot eu-bg"></span>Europe</span></div>`;
+  const W = 760, row = 34, m = { l: 260, r: 20, t: 8, b: 30 }, H = m.t + m.b + row * specs.length;
+  const cis = []; specs.forEach(sp => ["US", "Europe"].forEach(g => { const r = S("[-1,+1]", g, sp.summary); if (r && r.n > 1) { const q = r.mean / r.t_cs; cis.push(r.mean - 2.6 * Math.abs(q), r.mean + 2.6 * Math.abs(q)); } }));
+  const ext = Math.min(0.25, Math.max(...cis.map(Math.abs).filter(isFinite)) * 1.05);
+  const x = lin(-ext, ext, m.l, W - m.r), s = svg(W, H, card);
+  niceTicks(-ext, ext, 8).forEach(v => { el("line", { x1: x(v), x2: x(v), y1: m.t, y2: H - m.b, class: v === 0 ? "axis" : "grid" }, s); el("text", { x: x(v), y: H - m.b + 16, "text-anchor": "middle" }, s).textContent = pct(v, 0); });
+  specs.forEach((sp, i) => { const y0 = m.t + i * row + row / 2;
+    el("text", { x: m.l - 10, y: y0 + 4, "text-anchor": "end", class: "ink" }, s).textContent = sp.label;
+    ["US", "Europe"].forEach((g, k) => { const r = S("[-1,+1]", g, sp.summary); if (!r) return; const yy = y0 + (k ? 6 : -6);
+      let lo = r.mean, hi = r.mean;
+      if (r.n > 1 && isFinite(r.t_cs) && r.t_cs !== 0) { const se = Math.abs(r.mean / r.t_cs), q = tq(r.n - 1); lo = r.mean - q * se; hi = r.mean + q * se; }
+      el("line", { x1: x(Math.max(-ext, lo)), x2: x(Math.min(ext, hi)), y1: yy, y2: yy, class: cls(g), "stroke-width": 2 }, s);
+      el("circle", { cx: x(r.mean), cy: yy, r: 4.5, class: "f" + cls(g), stroke: "var(--surface)", "stroke-width": 1.5 }, s);
+      const hit = el("rect", { x: 0, y: yy - 6, width: W, height: 12, fill: "transparent" }, s);
+      hit.addEventListener("mousemove", ev => showTip(ev, `<b>${esc(sp.label)}</b> · ${g}<br>Mean CAR[-1,+1]: <b>${pct(r.mean)}</b> (n = ${r.n})<br>95% CI: [${pct(lo)}, ${pct(hi)}]<br>t = ${num(r.t_cs)}, p = ${num(r.p_cs)}; BMP = ${num(r.t_bmp)}`));
+      hit.addEventListener("mouseleave", hideTip); }); });
+  card.insertAdjacentHTML("beforeend", `<p class="caption">Intervals are clipped at &plusmn;${pct(ext, 0, false)} where wider. With n = 2 (Europe without confounded events) the interval is uninformative.</p><div><!--__ROBUST_PROSE__--></div>`);
+  keys.forEach(k => { const sp = rb[k]; const c = document.createElement("div"); c.className = "card tbl-wrap"; host.appendChild(c);
+    c.innerHTML = `<h3 style="margin-top:0">${esc(sp.label)}</h3><p class="small">${esc(sp.description || "")}</p>` + resultsTable(sp.summary, D.windows) + `<h3>US minus Europe</h3>` + diffTable(sp.summary, D.windows) +
+      (sp.events ? `<details><summary class="small">Events in this specification (${sp.events.length})</summary><p class="small">${sp.events.map(e => esc(e.company) + (e.benchmark ? ` (<code>${esc(e.benchmark)}</code>)` : "")).join(", ")}</p></details>` : ""); });
+})();
+function tq(df) { // two-sided 95% t quantile (table for small df, normal limit after)
+  const t = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042];
+  return df <= 30 ? t[df - 1] : 1.96; }
+
+// ------------------------------------------------------------ sources
+$("tbl-sources").innerHTML = `<table><thead><tr><th>Company</th><th>Announced</th><th>Time</th><th>Day 0</th><th>Primary source</th><th>AI wording</th><th>Other news</th><th>Note</th></tr></thead><tbody>` +
+  [...D.events].sort((a, b) => a.region.localeCompare(b.region) || a.date.localeCompare(b.date)).map(e => `<tr><td>${esc(e.company)}<br><span class="small">${e.region} · ${e.ticker}</span></td><td class="nw">${e.announcement_date}</td><td class="small" style="min-width:130px">${esc(e.announcement_time)}</td><td class="nw">${e.date}</td>` +
+    `<td class="wrap"><a href="${esc(e.source_url)}" target="_blank" rel="noopener">${esc(e.source)}</a></td><td class="small wrap">${esc(e.ai_wording)}</td><td class="small">${esc([e.confound, e.confound_window].filter(Boolean).join("; "))}</td><td class="small wrap">${esc(e.verification_note)}</td></tr>`).join("") + "</tbody></table>";
+$("tbl-excluded").innerHTML = `<table><thead><tr><th>Company</th><th>Region</th><th>Candidate date</th><th>Status</th><th>Best source found</th><th>Why it is left out</th></tr></thead><tbody>` +
+  D.excluded.map(e => `<tr><td>${esc(e.company)}</td><td>${e.region}</td><td class="nw">${esc(e.announcement_date)}</td><td><span class="tag">${esc(e.date_status)}</span></td><td class="wrap">${e.source_url ? `<a href="${esc(e.source_url)}" target="_blank" rel="noopener">${esc(e.source)}</a>` : esc(e.source)}</td><td class="small wrap">${esc(e.verification_note)}</td></tr>`).join("") + "</tbody></table>";
+$("tbl-data").innerHTML = `<table><thead><tr><th>Ticker</th><th>Source</th><th>Price field</th><th>First</th><th>Last</th><th class="n">Rows</th><th>Downloaded (UTC)</th></tr></thead><tbody>` +
+  Object.entries(D.data).sort().map(([t, v]) => `<tr><td><code>${esc(t)}</code></td><td>${esc(v.source)}</td><td>${esc(v.field)}</td><td>${v.first}</td><td>${v.last}</td><td class="n">${v.rows}</td><td>${esc(v.downloaded_utc)}</td></tr>`).join("") + "</tbody></table>";
+$("m-est").textContent = D.method.est_win ? `[${D.method.est_win.join(", ")}]` : "[-250, -30]";
+$("m-notes").textContent = D.notes.filter(n => !/^(skipped|excluded)/.test(n)).join(" · ") || "none";
+</script>
+</body>
+</html>

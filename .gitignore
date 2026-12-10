@@ -2,3 +2,4 @@ prices/
 results.json
 __pycache__/
 *.html
+!report_template.html

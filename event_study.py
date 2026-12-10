@@ -85,6 +85,9 @@ def resolve_benchmark(region):
     return bm
 
 
+DATA_LOG = {}                  # per-ticker download record, saved to results.json
+
+
 def download(t, start):
     import yfinance as yf
     d = yf.download(t, start=start, auto_adjust=False, progress=False)
@@ -94,6 +97,10 @@ def download(t, start):
     cols = ["Date", "Close"] + (["Adj Close"] if "Adj Close" in d.columns else [])
     d.reset_index()[cols].dropna().to_csv(pfile(t), index=False)
     print(f"saved {t}: {len(d)} rows, last {d.index[-1].date()}")
+    DATA_LOG[t] = dict(rows=len(d), first=str(d.index[0].date()), last=str(d.index[-1].date()),
+                       field="Adj Close" if "Adj Close" in cols else "Close",
+                       downloaded_utc=pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%d %H:%M"),
+                       source=f"Yahoo Finance via yfinance {yf.__version__}")
     return True
 
 
@@ -218,13 +225,24 @@ def run(events, est_win=EST_WIN, bench=None):
     return df, summarise(df), paths(df)
 
 
+def provenance():
+    """Where the price data came from: the --fetch log if available, else the CSV files on disk."""
+    log = json.load(open(PR / "download_log.json")) if (PR / "download_log.json").exists() else {}
+    log.update(DATA_LOG)
+    if DATA_LOG:
+        json.dump(log, open(PR / "download_log.json", "w"), indent=1)
+    return log
+
+
 def main():
     events = load_events(include_unverified="--include-unverified" in sys.argv)
     if "--fetch" in sys.argv:
         fetch(events)
     df, S, P = run(events)
     json.dump(dict(events=df.to_dict("records"), summary=S.to_dict("records"), paths=P,
-                   tdays=list(range(-W, W + 1)), notes=NOTES),
+                   tdays=list(range(-W, W + 1)), notes=NOTES, data=provenance(),
+                   method=dict(est_win=list(EST_WIN), event_win=[-W, W], windows=WINDOWS,
+                               model="market model, OLS", returns="simple daily returns on adjusted close")),
               open(BASE / "results.json", "w"), indent=1, default=float)
     pd.set_option("display.width", 200)
     print(df[["company", "region", "date", "benchmark", "beta", "raw_day0", "CAR[0]", "CAR[-1,+1]",

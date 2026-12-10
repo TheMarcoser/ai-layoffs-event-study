@@ -1,0 +1,4 @@
+prices/
+results.json
+__pycache__/
+*.html

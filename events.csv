@@ -1,0 +1,34 @@
+company,region,announcement_date,jobs_cut,pct_workforce,sector,ticker,hq,ai_wording,confound,date_status,source
+Lufthansa,Europe,2025-09-29,4000,~4%,Airlines,LHA.DE,Germany,4000 admin roles by 2030 via AI and automation,Capital Markets Day,Confirmed,Investing.com / DW
+ING,Europe,2025-10,950,~6% (NL),Banking,INGA.AS,Netherlands,"Roles at risk from digitalization, AI and evolving customer needs",,To verify,Bloomberg; UWV
+ABN AMRO,Europe,2025-11-25,5200,~22%,Banking,ABN.AS,Netherlands,5200 FTE by 2028; AI and digitalisation,Capital Markets Day + Alfam sale,Confirmed,DutchNews / AD
+Nordea,Europe,2026-03,1500,~5%,Banking,NDA-FI.HE,Finland,Impact of AI and process optimisation; EUR 190m restructuring,,To verify,Computer Weekly / FStech
+Commerzbank,Europe,2026-05-08,3000,~8%,Banking,CBK.DE,Germany,Momentum 2030: EUR 600m AI investment,UniCredit takeover bid days before,Confirmed,Computer Weekly
+Allianz (Allianz Partners),Europe,2026-07-08,1800,up to 8% of unit,Insurance,ALV.DE,Germany,AI takes over call-centre work,Said at an event,Confirmed,Bloomberg / Insurance Business
+DNB,Europe,2026-10,400,~4%,Banking,DNB.OL,Norway,Tech & Services reorg around AI agents,,To verify,FinTech Futures
+Barclays,Europe,2026-10-22,5000,~5%,Banking,BARC.L,UK,AI starting to create efficiency,Q3 results,Confirmed,Bloomberg / Newsweek
+Standard Chartered,Europe,2026,7500,~15% of corporate functions,Banking,STAN.L,UK,Replace lower-value roles with AI by 2030,,To verify,Diginomica
+Salesforce,US,2025-09-02,4000,support only,Software,CRM,US,AI agents cut support from 9000 to 5000,Podcast remark,To verify,Tech.co / CNBC
+Accenture,US,2025-09,11000,~1.4%,IT services,ACN,Ireland,Exiting staff who can't be reskilled for AI,FY results,To verify,Channel Insider
+Goldman Sachs,US,2025-10,,,Banking,GS,US,OneGS 3.0 AI programme,Q3 results,To verify,TechCrunch
+Amazon,US,2025-10-28,14000,~4% corporate,Retail / cloud,AMZN,US,Jassy tied cuts to AI efficiency,Earnings 2 days later,Confirmed,Computerworld
+Amazon (2nd round),US,2026-01,16000,,Retail / cloud,AMZN,US,AI-linked corporate cuts,,To verify,Gulf News
+Pegasystems,US,2026-01-07,,,Software,PEGA,US,AI named in 8-K Item 2.05,,Plan date (check 8-K),FourWeekMBA
+Angi,US,2026-01,350,,Internet,ANGI,US,AI-driven efficiency improvements,,To verify,Business Insider
+Pinterest,US,2026-01-26,,<15%,Internet,PINS,US,AI named in 8-K Item 2.05,,Plan date (check 8-K),FourWeekMBA
+Dow,US,2026-01,4500,,Chemicals,DOW,US,Streamlining partly attributed to AI,Likely Q4 results,To verify,CBS / WTOP
+Salesforce (2026),US,2026-02-10,,,Software,CRM,US,On TechCrunch AI-cited list,,To verify,TechCrunch
+Block,US,2026-02-26,4000,>40%,Fintech,XYZ,US,Bet on AI changing labour productivity,,Confirmed,Bloomberg
+Atlassian,US,2026-03-11,,~10%,Software,TEAM,Australia,AI named in 8-K Item 2.05,,Plan date (check 8-K),FourWeekMBA
+Snap,US,2026-04-16,,~16%,Internet,SNAP,US,AI in 8-K letter,,Confirmed,TechCrunch
+Vertex,US,2026-04-28,170,~9%,Software,VERX,US,AI named in 8-K Item 2.05,,Plan date (check 8-K),FourWeekMBA
+Coinbase,US,2026-05-05,700,~14%,Fintech,COIN,US,CEO: cut largely due to AI efficiency,,Confirmed,FourWeekMBA
+Freshworks,US,2026-05-05,500,~11%,Software,FRSH,US,AI named in 8-K Item 2.05,,Plan date (check 8-K),FourWeekMBA
+Cloudflare,US,2026-05-07,,~20%,Software,NET,US,AI named in 8-K Item 2.05,Check: near Q1 results,Plan date (check 8-K),FourWeekMBA
+Cisco,US,2026-05-13,,,Networking,CSCO,US,AI named in 8-K Item 2.05; charge up to $1bn,Check: near results,Plan date (check 8-K),FourWeekMBA
+Groupon,US,2026-05-21,400,,Internet,GRPN,US,AI named in 8-K Item 2.05,,Plan date (check 8-K),FourWeekMBA
+SentinelOne,US,2026-05-28,,~8%,Cybersecurity,S,US,AI named in 8-K Item 2.05,,Plan date (check 8-K),FourWeekMBA
+GitLab,US,2026-06,350,~14%,Software,GTLB,US,Fund AI infrastructure; agentic era,,To verify,TechCrunch
+Oracle,US,2026-06-22,,,Software,ORCL,US,On TechCrunch AI-cited list,,To verify,TechCrunch
+Elastic,US,2026-06-23,,~7%,Software,ESTC,Netherlands,AI named in 8-K Item 2.05,,Plan date (check 8-K),FourWeekMBA
+Zscaler,US,2026-09-01,,~3%,Cybersecurity,ZS,US,AI named in 8-K Item 2.05,,Plan date (check 8-K),FourWeekMBA

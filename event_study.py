@@ -1,81 +1,150 @@
 """Event study: market reaction to layoffs attributed to AI (US vs Europe).
 
-Method (MacKinlay 1997): market model estimated on [-250,-30] trading days,
+Method (MacKinlay 1997): market model estimated on trading days [-250,-30],
 abnormal returns AR = R - (a + b*Rm) over [-10,+10], CARs over standard windows,
 cross-sectional t-test and BMP (Boehmer-Musumeci-Poulsen 1991) standardized test,
 plus a Welch test of the US-Europe difference.
 
-Input: prices/<TICKER>.csv with columns Date, Close (Adj Close if available).
+The sample is read from events.csv (the single source of truth). Only rows whose
+announcement_date is a full YYYY-MM-DD date are used.
+
+Benchmarks: ^GSPC for region US, ^STOXX (STOXX Europe 600) for region Europe.
+If ^STOXX returns no data, ^STOXX50E (Euro STOXX 50) is used instead and the
+substitution is reported.
+
+Input: prices/<TICKER>.csv with columns Date, Close, Adj Close (written by --fetch).
 """
 import sys, json
 from pathlib import Path
 import numpy as np, pandas as pd
 from scipy import stats
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
 BASE = Path(__file__).parent
 PR = BASE / "prices"
+EVENTS_CSV = BASE / "events.csv"
 
-# company, region, date, ticker, benchmark
-EVENTS = [
-    ("Lufthansa", "Europe", "2025-09-29", "LHA.DE", "^STOXX"),
-    ("ABN AMRO", "Europe", "2025-11-25", "ABN.AS", "^STOXX"),
-    ("Commerzbank", "Europe", "2026-05-08", "CBK.DE", "^STOXX"),
-    ("Allianz", "Europe", "2026-07-08", "ALV.DE", "^STOXX"),
-    ("Barclays", "Europe", "2026-10-22", "BARC.L", "^STOXX"),
-    ("Salesforce", "US", "2025-09-02", "CRM", "^GSPC"),
-    ("Amazon", "US", "2025-10-28", "AMZN", "^GSPC"),
-    ("Pegasystems", "US", "2026-01-07", "PEGA", "^GSPC"),
-    ("Pinterest", "US", "2026-01-26", "PINS", "^GSPC"),
-    ("Block", "US", "2026-02-26", "XYZ", "^GSPC"),
-    ("Atlassian", "US", "2026-03-11", "TEAM", "^GSPC"),
-    ("Snap", "US", "2026-04-16", "SNAP", "^GSPC"),
-    ("Vertex", "US", "2026-04-28", "VERX", "^GSPC"),
-    ("Coinbase", "US", "2026-05-05", "COIN", "^GSPC"),
-    ("Freshworks", "US", "2026-05-05", "FRSH", "^GSPC"),
-    ("Cloudflare", "US", "2026-05-07", "NET", "^GSPC"),
-    ("Cisco", "US", "2026-05-13", "CSCO", "^GSPC"),
-    ("Groupon", "US", "2026-05-21", "GRPN", "^GSPC"),
-    ("SentinelOne", "US", "2026-05-28", "S", "^GSPC"),
-    ("Oracle", "US", "2026-06-22", "ORCL", "^GSPC"),
-    ("Elastic", "US", "2026-06-23", "ESTC", "^GSPC"),
-    ("Zscaler", "US", "2026-09-01", "ZS", "^GSPC"),
-]
-EST, GAP, W = 250, 30, 10
+BENCHMARK = {"US": "^GSPC", "Europe": "^STOXX"}
+FALLBACK = {"^STOXX": "^STOXX50E"}
+
+EST_WIN = (-250, -30)          # estimation window, trading days relative to day 0 (inclusive)
+W = 10                         # event window [-W, +W]
 WINDOWS = {"[0]": (0, 0), "[-1,+1]": (-1, 1), "[0,+5]": (0, 5), "[-5,+5]": (-5, 5), "[0,+10]": (0, 10)}
+
+NOTES = []                     # messages about substitutions and skipped rows, saved to results.json
+
+
+def note(msg):
+    print("NOTE:", msg)
+    NOTES.append(msg)
+
+
+# --------------------------------------------------------------------------- sample
+def load_events(path=EVENTS_CSV):
+    """Read events.csv and keep rows with a full YYYY-MM-DD announcement date."""
+    ev = pd.read_csv(path, dtype=str).fillna("")
+    full = ev.announcement_date.str.fullmatch(r"\d{4}-\d{2}-\d{2}")
+    for _, r in ev[~full].iterrows():
+        note(f"skipped {r.company}: announcement_date '{r.announcement_date}' is not a full date")
+    ev = ev[full].copy()
+    unconfirmed = ev[ev.date_status != "Confirmed"]
+    for _, r in unconfirmed.iterrows():
+        note(f"included {r.company} ({r.announcement_date}) although date_status is '{r.date_status}'")
+    return ev.to_dict("records")
+
+
+# --------------------------------------------------------------------------- prices
+def pfile(t):
+    return PR / f"{t.replace('^', '_')}.csv"
+
+
+def has_data(t):
+    f = pfile(t)
+    return f.exists() and len(pd.read_csv(f)) > 0
+
+
+def resolve_benchmark(region):
+    """Region benchmark, with the ^STOXX -> ^STOXX50E fallback when ^STOXX has no data."""
+    bm = BENCHMARK[region]
+    if not has_data(bm) and bm in FALLBACK:
+        fb = FALLBACK[bm]
+        msg = f"{bm} returned no data; using {fb} as the {region} benchmark"
+        if msg not in NOTES:
+            note(msg)
+        return fb
+    return bm
+
+
+def download(t, start):
+    import yfinance as yf
+    d = yf.download(t, start=start, auto_adjust=False, progress=False)
+    if d is None or d.empty:
+        return False
+    d.columns = [c[0] if isinstance(c, tuple) else c for c in d.columns]
+    cols = ["Date", "Close"] + (["Adj Close"] if "Adj Close" in d.columns else [])
+    d.reset_index()[cols].dropna().to_csv(pfile(t), index=False)
+    print(f"saved {t}: {len(d)} rows, last {d.index[-1].date()}")
+    return True
+
+
+def fetch(events, extra=()):
+    """Download daily prices with yfinance (always refreshed, so the latest data is used)."""
+    PR.mkdir(exist_ok=True)
+    first = min(pd.Timestamp(e["announcement_date"]) for e in events)
+    start = (first - pd.Timedelta(days=500)).strftime("%Y-%m-%d")   # room for [-250,-30]
+    tickers = {e["ticker"] for e in events} | {BENCHMARK[e["region"]] for e in events} | set(extra)
+    for t in sorted(tickers):
+        if not download(t, start):
+            print("no data:", t)
+            if t in FALLBACK:
+                note(f"{t} returned no data from yfinance; downloading {FALLBACK[t]} instead")
+                download(FALLBACK[t], start)
 
 
 def load(t):
-    df = pd.read_csv(PR / f"{t.replace('^','_')}.csv", parse_dates=["Date"]).set_index("Date").sort_index()
+    df = pd.read_csv(pfile(t), parse_dates=["Date"]).set_index("Date").sort_index()
     col = "Adj Close" if "Adj Close" in df else "Close"
     return df[col].astype(float).pct_change().dropna()
 
 
-def one(name, region, date, tic, bm):
-    r, m = load(tic), load(bm)
-    d = pd.concat([r, m], axis=1, join="inner").dropna(); d.columns = ["r", "m"]
-    d0 = d.index[d.index.searchsorted(pd.Timestamp(date))]  # first trading day on/after announcement
-    i = d.index.get_loc(d0)
-    if i - GAP - EST < 0 or i + W >= len(d):
+# --------------------------------------------------------------------------- one event
+def one(e, bm, est_win=EST_WIN):
+    """Market-model abnormal returns for one event. Returns None if data are insufficient."""
+    r, m = load(e["ticker"]), load(bm)
+    d = pd.concat([r, m], axis=1, join="inner").dropna()
+    d.columns = ["r", "m"]
+    pos = d.index.searchsorted(pd.Timestamp(e["announcement_date"]))   # first trading day on/after date
+    if pos >= len(d):
         return None
-    est = d.iloc[i - GAP - EST:i - GAP]
+    i = pos
+    lo, hi = est_win
+    if i + lo < 0 or i + W >= len(d):
+        return None
+    est = d.iloc[i + lo:i + hi + 1]
     b, a = np.polyfit(est.m, est.r, 1)
-    s = np.std(est.r - (a + b * est.m), ddof=2)
+    resid = est.r - (a + b * est.m)
+    T = len(est)
+    s = np.sqrt((resid ** 2).sum() / (T - 2))
     ev = d.iloc[i - W:i + W + 1].copy()
-    ev["ar"] = ev.r - (a + b * ev.m); ev["t"] = range(-W, W + 1)
-    out = dict(company=name, region=region, date=str(d0.date()), ticker=tic, alpha=a, beta=b, sigma=s,
-               raw_day0=float(ev.r.iloc[W]), ar=ev.ar.tolist())
+    ev["ar"] = ev.r - (a + b * ev.m)
+    ev["t"] = range(-W, W + 1)
+    # prediction-error-corrected standard deviation of each AR (used by BMP)
+    mm, sxx = est.m.mean(), ((est.m - est.m.mean()) ** 2).sum()
+    ev["sd"] = s * np.sqrt(1 + 1 / T + (ev.m - mm) ** 2 / sxx)
+    ev["sar"] = ev.ar / ev.sd
+    out = dict(company=e["company"], region=e["region"], ticker=e["ticker"], benchmark=bm,
+               date=str(d.index[i].date()), alpha=float(a), beta=float(b), sigma=float(s), n_est=T,
+               raw_day0=float(ev.r.iloc[W]), mkt_day0=float(ev.m.iloc[W]), ar_day0=float(ev.ar.iloc[W]),
+               ar=ev.ar.tolist(), car_path=ev.ar.cumsum().tolist())
     for k, (x, y) in WINDOWS.items():
         seg = ev[(ev.t >= x) & (ev.t <= y)]
         out[f"CAR{k}"] = float(seg.ar.sum())
-        out[f"SCAR{k}"] = float(seg.ar.sum() / (s * np.sqrt(len(seg))))
+        out[f"SCAR{k}"] = float(seg.sar.sum() / np.sqrt(len(seg)))
     return out
 
 
+# --------------------------------------------------------------------------- tests
 def tests(df, col):
-    x = df[f"CAR{col}"]; z = df[f"SCAR{col}"]
+    x, z = df[f"CAR{col}"], df[f"SCAR{col}"]
     n = len(x)
     t_cs = x.mean() / (x.std(ddof=1) / np.sqrt(n)) if n > 1 else np.nan
     t_bmp = z.mean() / (z.std(ddof=1) / np.sqrt(n)) if n > 1 else np.nan
@@ -84,45 +153,68 @@ def tests(df, col):
                 t_bmp=t_bmp, p_bmp=2 * stats.t.sf(abs(t_bmp), n - 1) if n > 1 else np.nan)
 
 
-def fetch():
-    """Download daily prices with yfinance for every ticker that has no CSV yet."""
-    import yfinance as yf
-    PR.mkdir(exist_ok=True)
-    for t in sorted({e[3] for e in EVENTS} | {e[4] for e in EVENTS}):
-        f = PR / f"{t.replace('^','_')}.csv"
-        if f.exists():
-            continue
-        d = yf.download(t, start="2024-06-01", auto_adjust=False, progress=False)
-        if d.empty:
-            print("no data:", t); continue
-        d.columns = [c[0] if isinstance(c, tuple) else c for c in d.columns]
-        d.reset_index()[["Date", "Close", "Adj Close"]].to_csv(f, index=False)
-        print("saved", t, len(d))
-
-
-def main():
-    if "--fetch" in sys.argv:
-        fetch()
-    res =[o for e in EVENTS if (PR / f"{e[3].replace('^','_')}.csv").exists() for o in [one(*e)] if o]
-    df = pd.DataFrame(res)
+def summarise(df):
     summ = []
     for col in WINDOWS:
         for reg in ["All", "US", "Europe"]:
             sub = df if reg == "All" else df[df.region == reg]
-            if len(sub): summ.append(dict(window=col, group=reg, **tests(sub, col)))
+            if len(sub):
+                summ.append(dict(window=col, group=reg, **tests(sub, col)))
         us, eu = df[df.region == "US"][f"CAR{col}"], df[df.region == "Europe"][f"CAR{col}"]
         if len(us) > 1 and len(eu) > 1:
             t, p = stats.ttest_ind(us, eu, equal_var=False)
-            summ.append(dict(window=col, group="US minus Europe", n=len(us) + len(eu), mean=us.mean() - eu.mean(), t_cs=t, p_cs=p))
-    S = pd.DataFrame(summ)
-    # average CAR paths
-    paths = {}
+            summ.append(dict(window=col, group="US minus Europe", n=len(us) + len(eu),
+                             mean=us.mean() - eu.mean(), median=us.median() - eu.median(), t_cs=t, p_cs=p))
+    return pd.DataFrame(summ)
+
+
+def paths(df):
+    """Average CAR path per group with 95% confidence bands (cross-sectional s.e.)."""
+    out = {}
     for reg in ["US", "Europe", "All"]:
         sub = df if reg == "All" else df[df.region == reg]
-        if len(sub): paths[reg] = np.cumsum(np.vstack(sub.ar.values), axis=1).mean(axis=0).tolist()
-    json.dump(dict(events=res, summary=S.to_dict("records"), paths=paths, tdays=list(range(-W, W + 1))),
+        if len(sub) < 2:
+            continue
+        P = np.vstack(sub.car_path.values)
+        n = len(P)
+        mean, se = P.mean(0), P.std(0, ddof=1) / np.sqrt(n)
+        q = stats.t.ppf(0.975, n - 1)
+        out[reg] = dict(n=n, mean=mean.tolist(), lo=(mean - q * se).tolist(), hi=(mean + q * se).tolist())
+    return out
+
+
+def run(events, est_win=EST_WIN, bench=None):
+    """Run the event study on a list of event dicts. bench(e) -> benchmark ticker."""
+    bench = bench or (lambda e: resolve_benchmark(e["region"]))
+    res = []
+    for e in events:
+        if not has_data(e["ticker"]):
+            note(f"no price data for {e['company']} ({e['ticker']}); event dropped")
+            continue
+        bm = bench(e)
+        if not has_data(bm):
+            note(f"no price data for benchmark {bm}; {e['company']} dropped")
+            continue
+        o = one(e, bm, est_win)
+        if o is None:
+            note(f"insufficient data around {e['company']} {e['announcement_date']}; event dropped")
+            continue
+        res.append(o)
+    df = pd.DataFrame(res)
+    return df, summarise(df), paths(df)
+
+
+def main():
+    events = load_events()
+    if "--fetch" in sys.argv:
+        fetch(events)
+    df, S, P = run(events)
+    json.dump(dict(events=df.to_dict("records"), summary=S.to_dict("records"), paths=P,
+                   tdays=list(range(-W, W + 1)), notes=NOTES),
               open(BASE / "results.json", "w"), indent=1, default=float)
-    print(df[["company", "region", "date", "beta", "raw_day0", "CAR[0]", "CAR[-1,+1]", "CAR[0,+5]", "CAR[0,+10]"]].round(4).to_string())
+    pd.set_option("display.width", 200)
+    print(df[["company", "region", "date", "benchmark", "beta", "raw_day0", "CAR[0]", "CAR[-1,+1]",
+              "CAR[0,+5]", "CAR[0,+10]"]].round(4).to_string())
     print(S.round(4).to_string())
 
 
